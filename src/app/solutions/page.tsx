@@ -10,7 +10,7 @@ export const metadata = pageMetadata({ title: "Solutions", description, path: "/
 export default function SolutionsPage() {
   return (
     <div className="container inner-page">
-      <PageIntro label="Solutions" title="Focused solutions for recurring work." description="We’re developing three ways to help businesses manage enquiries, find answers and run applications. Tell us which idea fits your project and what you need it to do." />
+      <PageIntro label="Solutions" title="Focused solutions for recurring work." description="We’re developing three ways to help teams follow up on enquiries, answer common questions and keep applications running." />
       <div className="detail-stack">
         {solutions.map((solution) => <SolutionDetail key={solution.slug} solution={solution} />)}
       </div>

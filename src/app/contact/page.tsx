@@ -14,11 +14,13 @@ const serviceOptions = [
   { value: "other", label: "Other / not sure yet" },
 ];
 
-type ContactPageProps = { searchParams: Promise<{ solution?: string | string[] }> };
+type ContactPageProps = { searchParams: Promise<{ service?: string | string[]; solution?: string | string[] }> };
 
 export default async function ContactPage({ searchParams }: ContactPageProps) {
-  const { solution } = await searchParams;
-  const initialService = solutions.find(({ slug }) => slug === solution)?.slug ?? "";
+  const { service, solution } = await searchParams;
+  const initialService = services.find(({ slug }) => slug === service)?.slug
+    ?? solutions.find(({ slug }) => slug === solution)?.slug
+    ?? "";
 
   return (
     <div className="container inner-page contact-layout">

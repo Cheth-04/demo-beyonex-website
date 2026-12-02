@@ -1,60 +1,38 @@
 "use client";
 
 import { ChevronDown } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { FormEvent, ReactNode } from "react";
+import {
+  budgetRanges, createEnquiryDraft, currencies, enquiryLabels, enquiryLimits,
+  isCurrency, readEnquiry, timelines, validateEnquiry,
+  type Currency, type EnquiryErrors, type EnquiryField, type EnquiryOption,
+} from "@/lib/enquiry";
 
-const labels = {
-  name: "Full name",
-  email: "Email",
-  company: "Company name",
-  service: "Required service",
-  budget: "Estimated budget",
-  timeline: "Project timeline",
-  description: "Project description",
-};
-
-type FieldName = keyof typeof labels;
-type Entry = Record<FieldName, string>;
-type Errors = Partial<Entry>;
-type Option = { value: string; label: string };
-
-const fields = Object.keys(labels) as FieldName[];
-const budgets = ["Under US$2,500", "US$2,500–5,000", "US$5,000–10,000", "US$10,000+", "Not sure yet"];
-const timelines = ["Within a month", "1–3 months", "3+ months", "Flexible / exploring"];
 const subscribeToHydration = () => () => {};
 const getClientSnapshot = () => true;
 const getServerSnapshot = () => false;
 
-function validate(entry: Entry): Errors {
-  const errors: Errors = {};
-
-  if (!entry.name) errors.name = "Enter your full name.";
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(entry.email)) errors.email = "Enter a valid email address.";
-  if (!entry.service) errors.service = "Choose the service you’re interested in.";
-  if (!entry.budget) errors.budget = "Choose a budget range or select “Not sure yet”.";
-  if (!entry.timeline) errors.timeline = "Choose a timeline.";
-  if (!entry.description) errors.description = "Tell us a little about your project.";
-
-  return errors;
-}
-
-function Field({ name, error, children }: { name: FieldName; error?: string; children: ReactNode }) {
+function Field({ name, error, children }: { name: EnquiryField; error?: string; children: ReactNode }) {
+  const optional = name === "company" || name === "phone";
   return (
     <div className={name === "description" ? "form-field form-field--full" : "form-field"}>
-      <label htmlFor={name}>{labels[name]} {name === "company" && <span className="optional">(optional)</span>}</label>
+      <label htmlFor={name}>{enquiryLabels[name]} {optional && <span className="optional">(optional)</span>}</label>
       {children}
       {error && <p className="field-error" id={`${name}-error`}>{error}</p>}
     </div>
   );
 }
 
-function SelectField({ name, placeholder, options, error, defaultValue = "" }: {
-  name: "service" | "budget" | "timeline";
-  placeholder: string;
-  options: Option[];
+function SelectField({ name, placeholder, options, error, defaultValue = "", value, onChange }: {
+  name: "service" | "currency" | "budget" | "timeline";
+  placeholder?: string;
+  options: readonly EnquiryOption[];
   error?: string;
   defaultValue?: string;
+  value?: string;
+  onChange?: (value: string) => void;
 }) {
   return (
     <Field name={name} error={error}>
@@ -63,12 +41,14 @@ function SelectField({ name, placeholder, options, error, defaultValue = "" }: {
           className="form-control"
           id={name}
           name={name}
-          defaultValue={defaultValue}
+          defaultValue={value === undefined ? defaultValue : undefined}
+          value={value}
+          onChange={onChange && ((event) => onChange(event.target.value))}
           required
           aria-invalid={Boolean(error)}
           aria-describedby={error ? `${name}-error` : undefined}
         >
-          <option value="" disabled>{placeholder}</option>
+          {placeholder && <option value="" disabled>{placeholder}</option>}
           {options.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
         </select>
         <ChevronDown size={16} aria-hidden="true" />
@@ -79,16 +59,18 @@ function SelectField({ name, placeholder, options, error, defaultValue = "" }: {
 
 export function EnquiryForm({ emailHref, serviceOptions, initialService }: {
   emailHref?: string;
-  serviceOptions: Option[];
+  serviceOptions: readonly EnquiryOption[];
   initialService: string;
 }) {
-  const [errors, setErrors] = useState<Errors>({});
-  const [draft, setDraft] = useState<{ subject: string; body: string }>();
+  const [errors, setErrors] = useState<EnquiryErrors>({});
+  const [currency, setCurrency] = useState<Currency>("INR");
+  const [budget, setBudget] = useState("");
+  const [draft, setDraft] = useState<ReturnType<typeof createEnquiryDraft>>();
   const [copyStatus, setCopyStatus] = useState("");
   const hydrated = useSyncExternalStore(subscribeToHydration, getClientSnapshot, getServerSnapshot);
   const draftHeading = useRef<HTMLHeadingElement>(null);
   const draftText = useRef<HTMLTextAreaElement>(null);
-  const invalidField = useRef<FieldName | undefined>(undefined);
+  const invalidField = useRef<EnquiryField | undefined>(undefined);
 
   useEffect(() => {
     if (draft) draftHeading.current?.focus();
@@ -102,34 +84,29 @@ export function EnquiryForm({ emailHref, serviceOptions, initialService }: {
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
-    const entry = Object.fromEntries(fields.map((field) => [field, String(data.get(field) ?? "").trim()])) as Entry;
-    const issues = validate(entry);
-    invalidField.current = fields.find((field) => issues[field]);
+    const entry = readEnquiry(new FormData(event.currentTarget));
+    const issues = validateEnquiry(entry, serviceOptions);
+    invalidField.current = (Object.keys(issues) as EnquiryField[]).find((field) => issues[field]);
     setErrors(issues);
     if (invalidField.current) return;
 
     const service = serviceOptions.find((option) => option.value === entry.service)?.label ?? entry.service;
-    const subject = `Beyonex project enquiry — ${service}`;
-    const body = [
-      `Full name: ${entry.name}`,
-      `Email: ${entry.email}`,
-      ...(entry.company ? [`Company: ${entry.company}`] : []),
-      `Service: ${service}`,
-      `Estimated budget: ${entry.budget}`,
-      `Timeline: ${entry.timeline}`,
-      "",
-      "Project description",
-      entry.description.replace(/\r\n?/g, "\n"),
-    ].join("\n").replace(/\p{Surrogate}/gu, "\uFFFD");
     setCopyStatus("");
-    setDraft({ subject, body });
+    setDraft(createEnquiryDraft(entry, service));
+  }
+
+  function changeCurrency(value: string) {
+    if (!isCurrency(value)) return;
+    setCurrency(value);
+    setBudget("");
   }
 
   function handleEdit(event: FormEvent<HTMLFormElement>) {
-    const name = (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).name as FieldName;
-    if (errors[name]) setErrors({ ...errors, [name]: undefined });
+    const name = (event.target as HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement).name as EnquiryField;
+    setErrors((current) => {
+      if (name === "currency" && current.budget) return { ...current, currency: undefined, budget: undefined };
+      return current[name] ? { ...current, [name]: undefined } : current;
+    });
     if (draft) setDraft(undefined);
   }
 
@@ -149,7 +126,7 @@ export function EnquiryForm({ emailHref, serviceOptions, initialService }: {
     ? `${emailHref}?subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body.replace(/\n/g, "\r\n"))}`
     : undefined;
 
-  const describedBy = (field: FieldName) => errors[field] ? `${field}-error` : undefined;
+  const describedBy = (field: EnquiryField) => errors[field] ? `${field}-error` : undefined;
 
   return (
     <div className="form-panel">
@@ -159,24 +136,29 @@ export function EnquiryForm({ emailHref, serviceOptions, initialService }: {
           <legend className="sr-only">Project details</legend>
           <div className="form-grid">
             <Field name="name" error={errors.name}>
-              <input className="form-control" id="name" name="name" autoComplete="name" maxLength={100} required aria-invalid={Boolean(errors.name)} aria-describedby={describedBy("name")} />
+              <input className="form-control" id="name" name="name" autoComplete="name" maxLength={enquiryLimits.name} required aria-invalid={Boolean(errors.name)} aria-describedby={describedBy("name")} />
             </Field>
             <Field name="email" error={errors.email}>
-              <input className="form-control" id="email" name="email" type="email" autoComplete="email" maxLength={254} required aria-invalid={Boolean(errors.email)} aria-describedby={describedBy("email")} />
+              <input className="form-control" id="email" name="email" type="email" autoComplete="email" maxLength={enquiryLimits.email} required aria-invalid={Boolean(errors.email)} aria-describedby={describedBy("email")} />
             </Field>
-            <Field name="company">
-              <input className="form-control" id="company" name="company" autoComplete="organization" maxLength={120} />
+            <Field name="company" error={errors.company}>
+              <input className="form-control" id="company" name="company" autoComplete="organization" maxLength={enquiryLimits.company} aria-invalid={Boolean(errors.company)} aria-describedby={describedBy("company")} />
+            </Field>
+            <Field name="phone" error={errors.phone}>
+              <input className="form-control" id="phone" name="phone" type="tel" autoComplete="tel" maxLength={enquiryLimits.phone} aria-invalid={Boolean(errors.phone)} aria-describedby={describedBy("phone")} />
             </Field>
             <SelectField name="service" placeholder="Select a service" options={serviceOptions} error={errors.service} defaultValue={initialService} />
-            <SelectField name="budget" placeholder="Select a range" options={budgets.map((value) => ({ value, label: value }))} error={errors.budget} />
             <SelectField name="timeline" placeholder="Select a timeline" options={timelines.map((value) => ({ value, label: value }))} error={errors.timeline} />
+            <SelectField name="currency" options={currencies.map((value) => ({ value, label: value }))} error={errors.currency} value={currency} onChange={changeCurrency} />
+            <SelectField name="budget" placeholder="Select a range" options={budgetRanges[currency].map((value) => ({ value, label: value }))} error={errors.budget} value={budget} onChange={setBudget} />
             <Field name="description" error={errors.description}>
-              <textarea className="form-control" id="description" name="description" rows={5} maxLength={1500} required aria-invalid={Boolean(errors.description)} aria-describedby={describedBy("description")} placeholder="What would you like to build or improve?" />
+              <textarea className="form-control" id="description" name="description" rows={5} maxLength={enquiryLimits.description} required aria-invalid={Boolean(errors.description)} aria-describedby={describedBy("description")} placeholder="What would you like to build or improve?" />
             </Field>
           </div>
           <button className="button button--primary" type="submit">Prepare email draft</button>
         </fieldset>
       </form>
+      <p className="form-privacy">Drafts are prepared in your browser. <Link className="privacy-link" href="/privacy">Privacy</Link></p>
       {draft && (
         <section className="email-draft" aria-labelledby="email-draft-title">
           <h2 id="email-draft-title" ref={draftHeading} tabIndex={-1}>Your enquiry draft</h2>

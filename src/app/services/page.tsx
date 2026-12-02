@@ -12,8 +12,8 @@ export const metadata = pageMetadata({ title: "Services", description, path: "/s
 export default function ServicesPage() {
   return (
     <>
-      <div className="container">
-        <PageIntro label="Services" title="Engineering for the work that matters." description="From a single workflow to a custom application, we build and integrate technology around the way your business operates." />
+      <div className="container services-page">
+        <PageIntro label="Services" title="Technology that makes work easier." description="Get help with the work that slows your team down, from answering customer questions to keeping applications running." />
         <nav className="page-index" aria-label="Service categories">
           {services.map(({ slug, title }) => <Link key={slug} href={`#${slug}`}>{title}</Link>)}
         </nav>

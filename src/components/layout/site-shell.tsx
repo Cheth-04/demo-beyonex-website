@@ -16,6 +16,8 @@ export function Navbar() {
 }
 
 export function Footer() {
+  const hasContact = site.email || site.socialLinks.length > 0 || site.whatsappHref;
+
   return (
     <footer className="site-footer">
       <div className="container">
@@ -24,17 +26,23 @@ export function Footer() {
             <Brand footer />
             <p>{site.tagline}</p>
           </div>
-          <nav aria-label="Footer" className="footer-nav">
-            {navigation.map((item) => <Link key={item.href} href={item.href}>{item.label}</Link>)}
+          <nav aria-label="Footer">
+            <ul className="footer-nav">
+              {navigation.map((item) => <li key={item.href}><Link href={item.href}>{item.label}</Link></li>)}
+            </ul>
           </nav>
-          {(site.email || site.socialLinks.length > 0) && (
-            <div className="footer-contact">
-              {site.email && <a href={site.emailHref}>{site.email}</a>}
-              {site.socialLinks.map((link) => <a key={link.href} href={link.href}>{link.label}</a>)}
-            </div>
+          {hasContact && (
+            <ul className="footer-contact" aria-label="Contact and profiles">
+              {site.email && <li><a href={site.emailHref}>{site.email}</a></li>}
+              {site.whatsappHref && <li><a href={site.whatsappHref}>WhatsApp</a></li>}
+              {site.socialLinks.map((link) => <li key={link.href}><a href={link.href}>{link.label}</a></li>)}
+            </ul>
           )}
         </div>
-        <div className="footer-bottom">© {new Date().getFullYear()} Beyonex</div>
+        <div className="footer-bottom">
+          <span>© {new Date().getFullYear()} Beyonex</span>
+          <Link href="/privacy">Privacy</Link>
+        </div>
       </div>
     </footer>
   );

@@ -8,6 +8,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const paths = [
     ...navigation.map(({ href }) => href),
+    "/privacy",
     ...projects.map(({ slug }) => `/portfolio/${slug}`),
   ];
   return paths.map((path) => ({ url: new URL(path, origin).href }));

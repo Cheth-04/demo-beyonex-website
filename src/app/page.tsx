@@ -47,7 +47,7 @@ export default function HomePage() {
 
       <section className="container section" aria-labelledby="services-title">
         <div className="section-top">
-          <SectionHeading id="services-title" label="Services" title="What we build." description="Practical engineering for the systems your business relies on." />
+          <SectionHeading id="services-title" label="Services" title="What we build." description="Tell us where work gets stuck. We’ll help you find a practical place to start." />
           <Link className="text-link" href="/services">View all services</Link>
         </div>
         <div className="service-grid">
